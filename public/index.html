@@ -1,71 +1,366 @@
 <!DOCTYPE html>
 <html>
 <head>
-  <title>Rate Limiter Demo</title>
+  <title>Distributed Rate Limiter Demo</title>
   <style>
+    * {
+      box-sizing: border-box;
+    }
     body {
-      font-family: Arial;
+      font-family: 'Segoe UI', Arial, sans-serif;
+      background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+      color: #fff;
+      min-height: 100vh;
+      margin: 0;
+      padding: 20px;
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+
+    h1 {
       text-align: center;
-      margin-top: 100px;
-      background: #f4f4f4;
+      font-size: 2.5em;
+      margin-bottom: 10px;
+    }
+
+    .subtitle {
+      text-align: center;
+      color: #888;
+      margin-bottom: 30px;
+    }
+
+    .endpoints-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
+      gap: 20px;
+      margin-bottom: 30px;
+    }
+
+    .endpoint-card {
+      background: rgba(255,255,255,0.05);
+      border-radius: 12px;
+      padding: 20px;
+      border: 1px solid rgba(255,255,255,0.1);
+    }
+
+    .endpoint-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 15px;
+    }
+
+    .endpoint-name {
+      font-size: 1.2em;
+      font-weight: bold;
+      color: #4fc3f7;
+    }
+
+    .algorithm-badge {
+      background: #7c4dff;
+      padding: 4px 10px;
+      border-radius: 20px;
+      font-size: 0.75em;
+    }
+
+    .algorithm-badge.sliding {
+      background: #00c853;
+    }
+
+    .config-info {
+      color: #aaa;
+      font-size: 0.9em;
+      margin-bottom: 15px;
+    }
+
+    .button-row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
     }
 
     button {
-      padding: 12px 25px;
-      font-size: 18px;
+      padding: 10px 20px;
+      font-size: 14px;
       cursor: pointer;
+      border: none;
+      border-radius: 6px;
+      transition: all 0.2s;
+    }
+
+    .btn-primary {
       background: #007bff;
       color: white;
-      border: none;
-      border-radius: 5px;
     }
 
-    #result {
-      margin-top: 30px;
-      font-size: 20px;
-      font-weight: bold;
+    .btn-primary:hover {
+      background: #0056b3;
     }
 
-    .success {
-      color: green;
+    .btn-burst {
+      background: #ff5722;
+      color: white;
     }
 
-    .blocked {
-      color: red;
+    .btn-burst:hover {
+      background: #e64a19;
+    }
+
+    .result-area {
+      margin-top: 15px;
+      padding: 12px;
+      border-radius: 6px;
+      font-size: 0.9em;
+      min-height: 60px;
+      background: rgba(0,0,0,0.3);
+    }
+
+    .result-area.success {
+      border-left: 4px solid #00c853;
+    }
+
+    .result-area.blocked {
+      border-left: 4px solid #ff5252;
+    }
+
+    .stats {
+      display: flex;
+      gap: 15px;
+      margin-top: 10px;
+      font-size: 0.85em;
+    }
+
+    .stat {
+      background: rgba(255,255,255,0.1);
+      padding: 4px 8px;
+      border-radius: 4px;
+    }
+
+    .info-section {
+      background: rgba(255,255,255,0.05);
+      border-radius: 12px;
+      padding: 20px;
+      margin-top: 20px;
+    }
+
+    .info-section h3 {
+      margin-top: 0;
+      color: #4fc3f7;
+    }
+
+    .feature-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 10px;
+    }
+
+    .feature {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .check {
+      color: #00c853;
+    }
+
+    code {
+      background: rgba(0,0,0,0.3);
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 0.9em;
     }
   </style>
 </head>
 <body>
+  <div class="container">
+    <h1>🚦 Distributed Rate Limiter</h1>
+    <p class="subtitle">Juspay Problem Statement Implementation - Token Bucket & Sliding Window Algorithms</p>
 
-  <h1>🚦 Distributed Rate Limiter Demo</h1>
+    <div class="endpoints-grid">
+      <!-- Default Endpoint -->
+      <div class="endpoint-card">
+        <div class="endpoint-header">
+          <span class="endpoint-name">/api/data</span>
+          <span class="algorithm-badge">Token Bucket</span>
+        </div>
+        <div class="config-info">
+          100 req/min | Burst: 20 | Refill: 10 tokens/6s
+        </div>
+        <div class="button-row">
+          <button class="btn-primary" onclick="sendRequest('/api/data', 'data')">Send Request</button>
+          <button class="btn-burst" onclick="burstRequests('/api/data', 'data', 25)">Burst Test (25)</button>
+        </div>
+        <div id="result-data" class="result-area">Click a button to test</div>
+        <div class="stats">
+          <span class="stat">Remaining: <span id="remaining-data">-</span></span>
+          <span class="stat">Limit: <span id="limit-data">-</span></span>
+        </div>
+      </div>
 
-  <button onclick="sendRequest()">Send Request</button>
+      <!-- Burst-Friendly Endpoint -->
+      <div class="endpoint-card">
+        <div class="endpoint-header">
+          <span class="endpoint-name">/api/burst</span>
+          <span class="algorithm-badge">Token Bucket</span>
+        </div>
+        <div class="config-info">
+          Burst: 10 | Refill: 5 tokens/5s | Handles traffic spikes
+        </div>
+        <div class="button-row">
+          <button class="btn-primary" onclick="sendRequest('/api/burst', 'burst')">Send Request</button>
+          <button class="btn-burst" onclick="burstRequests('/api/burst', 'burst', 15)">Burst Test (15)</button>
+        </div>
+        <div id="result-burst" class="result-area">Click a button to test</div>
+        <div class="stats">
+          <span class="stat">Remaining: <span id="remaining-burst">-</span></span>
+          <span class="stat">Limit: <span id="limit-burst">-</span></span>
+        </div>
+      </div>
 
-  <div id="result"></div>
+      <!-- Strict Endpoint -->
+      <div class="endpoint-card">
+        <div class="endpoint-header">
+          <span class="endpoint-name">/api/strict</span>
+          <span class="algorithm-badge sliding">Sliding Window</span>
+        </div>
+        <div class="config-info">
+          20 req/min | Precise limiting | No boundary issues
+        </div>
+        <div class="button-row">
+          <button class="btn-primary" onclick="sendRequest('/api/strict', 'strict')">Send Request</button>
+          <button class="btn-burst" onclick="burstRequests('/api/strict', 'strict', 25)">Burst Test (25)</button>
+        </div>
+        <div id="result-strict" class="result-area">Click a button to test</div>
+        <div class="stats">
+          <span class="stat">Remaining: <span id="remaining-strict">-</span></span>
+          <span class="stat">Limit: <span id="limit-strict">-</span></span>
+        </div>
+      </div>
+
+      <!-- Premium Endpoint -->
+      <div class="endpoint-card">
+        <div class="endpoint-header">
+          <span class="endpoint-name">/api/premium</span>
+          <span class="algorithm-badge sliding">Sliding Window</span>
+        </div>
+        <div class="config-info">
+          200 req/min | High-limit tier | For premium users
+        </div>
+        <div class="button-row">
+          <button class="btn-primary" onclick="sendRequest('/api/premium', 'premium')">Send Request</button>
+          <button class="btn-burst" onclick="burstRequests('/api/premium', 'premium', 50)">Burst Test (50)</button>
+        </div>
+        <div id="result-premium" class="result-area">Click a button to test</div>
+        <div class="stats">
+          <span class="stat">Remaining: <span id="remaining-premium">-</span></span>
+          <span class="stat">Limit: <span id="limit-premium">-</span></span>
+        </div>
+      </div>
+
+      <!-- Basic/Free Endpoint -->
+      <div class="endpoint-card">
+        <div class="endpoint-header">
+          <span class="endpoint-name">/api/basic</span>
+          <span class="algorithm-badge">Token Bucket</span>
+        </div>
+        <div class="config-info">
+          5 req/min | Low-limit tier | Free users
+        </div>
+        <div class="button-row">
+          <button class="btn-primary" onclick="sendRequest('/api/basic', 'basic')">Send Request</button>
+          <button class="btn-burst" onclick="burstRequests('/api/basic', 'basic', 10)">Burst Test (10)</button>
+        </div>
+        <div id="result-basic" class="result-area">Click a button to test</div>
+        <div class="stats">
+          <span class="stat">Remaining: <span id="remaining-basic">-</span></span>
+          <span class="stat">Limit: <span id="limit-basic">-</span></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="info-section">
+      <h3>✅ Problem Statement Compliance</h3>
+      <div class="feature-list">
+        <div class="feature"><span class="check">✓</span> Limits requests per user/IP</div>
+        <div class="feature"><span class="check">✓</span> Works across multiple servers (Redis)</div>
+        <div class="feature"><span class="check">✓</span> Handles burst traffic (Token Bucket)</div>
+        <div class="feature"><span class="check">✓</span> Token Bucket algorithm supported</div>
+        <div class="feature"><span class="check">✓</span> Sliding Window algorithm supported</div>
+        <div class="feature"><span class="check">✓</span> Configurable limits per endpoint</div>
+        <div class="feature"><span class="check">✓</span> HTTP 429 with <code>Retry-After</code> header</div>
+        <div class="feature"><span class="check">✓</span> Atomic operations (Lua scripts)</div>
+        <div class="feature"><span class="check">✓</span> Stateless API servers</div>
+        <div class="feature"><span class="check">✓</span> Clean abstraction (strategy pattern)</div>
+      </div>
+    </div>
+  </div>
 
   <script>
-    async function sendRequest() {
-      const resultDiv = document.getElementById("result");
+    async function sendRequest(endpoint, id) {
+      const resultDiv = document.getElementById(`result-${id}`);
+      const remainingSpan = document.getElementById(`remaining-${id}`);
+      const limitSpan = document.getElementById(`limit-${id}`);
 
       try {
-        const response = await fetch("/api/data");
+        const response = await fetch(endpoint);
+        const data = await response.json();
+
+        // Update stats from headers
+        remainingSpan.textContent = response.headers.get('X-RateLimit-Remaining') || '-';
+        limitSpan.textContent = response.headers.get('X-RateLimit-Limit') || '-';
 
         if (response.status === 429) {
-          resultDiv.innerHTML = "❌ BLOCKED: Too Many Requests!";
-          resultDiv.className = "blocked";
+          resultDiv.className = 'result-area blocked';
+          resultDiv.innerHTML = `❌ BLOCKED: ${data.message}<br>Retry after: ${data.retryAfterSec}s`;
         } else {
-          const data = await response.json();
-          resultDiv.innerHTML = data.message;
-          resultDiv.className = "success";
+          resultDiv.className = 'result-area success';
+          resultDiv.innerHTML = `${data.message}`;
         }
-
       } catch (error) {
-        resultDiv.innerHTML = "⚠️ Error connecting to server";
-        resultDiv.className = "blocked";
+        resultDiv.className = 'result-area blocked';
+        resultDiv.innerHTML = '⚠️ Error connecting to server';
+      }
+    }
+
+    async function burstRequests(endpoint, id, count) {
+      const resultDiv = document.getElementById(`result-${id}`);
+      resultDiv.innerHTML = `⏳ Sending ${count} requests...`;
+      resultDiv.className = 'result-area';
+
+      let success = 0;
+      let blocked = 0;
+      let lastRemaining = '-';
+
+      const promises = [];
+      for (let i = 0; i < count; i++) {
+        promises.push(
+          fetch(endpoint).then(async (response) => {
+            lastRemaining = response.headers.get('X-RateLimit-Remaining') || lastRemaining;
+            if (response.status === 429) {
+              blocked++;
+            } else {
+              success++;
+            }
+          }).catch(() => blocked++)
+        );
+      }
+
+      await Promise.all(promises);
+
+      document.getElementById(`remaining-${id}`).textContent = lastRemaining;
+      
+      if (blocked > 0) {
+        resultDiv.className = 'result-area blocked';
+        resultDiv.innerHTML = `Burst complete: ✅ ${success} allowed | ❌ ${blocked} blocked`;
+      } else {
+        resultDiv.className = 'result-area success';
+        resultDiv.innerHTML = `Burst complete: ✅ All ${success} requests allowed`;
       }
     }
   </script>
-  <script src="script.js"></script>
-
 </body>
 </html>
