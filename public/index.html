@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Rate Limiter Demo</title>
+  <style>
+    body {
+      font-family: Arial;
+      text-align: center;
+      margin-top: 100px;
+      background: #f4f4f4;
+    }
+
+    button {
+      padding: 12px 25px;
+      font-size: 18px;
+      cursor: pointer;
+      background: #007bff;
+      color: white;
+      border: none;
+      border-radius: 5px;
+    }
+
+    #result {
+      margin-top: 30px;
+      font-size: 20px;
+      font-weight: bold;
+    }
+
+    .success {
+      color: green;
+    }
+
+    .blocked {
+      color: red;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>🚦 Distributed Rate Limiter Demo</h1>
+
+  <button onclick="sendRequest()">Send Request</button>
+
+  <div id="result"></div>
+
+  <script>
+    async function sendRequest() {
+      const resultDiv = document.getElementById("result");
+
+      try {
+        const response = await fetch("/api/data");
+
+        if (response.status === 429) {
+          resultDiv.innerHTML = "❌ BLOCKED: Too Many Requests!";
+          resultDiv.className = "blocked";
+        } else {
+          const data = await response.json();
+          resultDiv.innerHTML = data.message;
+          resultDiv.className = "success";
+        }
+
+      } catch (error) {
+        resultDiv.innerHTML = "⚠️ Error connecting to server";
+        resultDiv.className = "blocked";
+      }
+    }
+  </script>
+  <script src="script.js"></script>
+
+</body>
+</html>
